@@ -44,7 +44,26 @@
       showSvg(building, l);
       const p = firstOn(building, l); if (p) select(p.dataset.unit);
     };
-    // v1.8: odabir stana izvana (klik na stan na nacrtu zgrade ili u popisu): prikaži razinu i tlocrt tog stana
+    // v1.8/v1.9: odabir stana izvana; na mobitelu pomakni do okvira tlocrta stana
+    ex.csrReveal = () => {
+      const pk = document.querySelector('#odabir-stana');
+      // reuse picker reveal if present; otherwise local
+      const ev = new Event('csr-reveal');
+      if (pk) pk.dispatchEvent(ev);
+      else {
+        const pop = $('.pop:not([hidden])', ex);
+        if (!pop || !window.matchMedia('(max-width: 900px)').matches) return;
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const mbar = document.querySelector('.mbar');
+        const bar = (mbar && getComputedStyle(mbar).display !== 'none') ? mbar.getBoundingClientRect().height : 0;
+        const pad = 12, viewBottom = window.innerHeight - bar - pad;
+        const popR = pop.getBoundingClientRect(), map = $('.map', ex), mapR = map && map.getBoundingClientRect();
+        const go = (top) => window.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' });
+        if (mapR && (popR.bottom - mapR.top) <= viewBottom - pad) go(window.scrollY + mapR.top - pad);
+        else if (popR.height <= viewBottom - pad) go(window.scrollY + popR.bottom - viewBottom);
+        else go(window.scrollY + popR.top - pad);
+      }
+    };
     ex.csrSelect = (key) => {
       const pop = pops.find((p) => p.dataset.unit === key);
       if (!pop) return false;
@@ -73,7 +92,7 @@
     if (mode === 'villas') $$('.vgrid span[data-unit]', ex).forEach((s) => act(s, () => select(s.dataset.unit)));
     ex.addEventListener('click', (e) => {
       const t = e.target.closest('.fp [data-unit]');
-      if (t) select(t.dataset.unit);
+      if (t) { select(t.dataset.unit); if (ex.csrReveal) ex.csrReveal(); }
       const x = e.target.closest('.pop .x');
       if (x) x.closest('.pop').hidden = true;
       const z = e.target.closest('[data-zoom]');
@@ -174,10 +193,29 @@
     // v1.8: klik na stan (nacrt ili popis) otvara njegov tlocrt u odjeljku Tlocrt ispod nacrta, bez prelaska na drugu stranicu
     const ex = pk.id === 'odabir-stana' ? document.querySelector('[data-explorer]') : null;
     const reveal = () => {
-      const r = ex.getBoundingClientRect();
-      if (r.top < 0 || r.top > window.innerHeight * 0.5) {
-        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        window.scrollTo({ top: window.scrollY + r.top - 12, behavior: calm ? 'auto' : 'smooth' });
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const mobile = window.matchMedia('(max-width: 900px)').matches;
+      const go = (top) => window.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' });
+      if (!mobile) {
+        const r = ex.getBoundingClientRect();
+        if (r.top < 0 || r.top > window.innerHeight * 0.5) go(window.scrollY + r.top - 12);
+        return;
+      }
+      // v1.9: na mobitelu okvir tlocrta stana (.pop) mora biti u vidnom polju;
+      // ako stanu, zadrži i tlocrt etaže iznad njega (iznad fiksne trake .mbar).
+      const pop = $('.pop:not([hidden])', ex);
+      const map = $('.map', ex);
+      const mbar = document.querySelector('.mbar');
+      const bar = (mbar && getComputedStyle(mbar).display !== 'none') ? mbar.getBoundingClientRect().height : 0;
+      const pad = 12, viewBottom = window.innerHeight - bar - pad;
+      const popR = pop && pop.getBoundingClientRect();
+      const mapR = map && map.getBoundingClientRect();
+      if (popR && mapR && (popR.bottom - mapR.top) <= viewBottom - pad) go(window.scrollY + mapR.top - pad);
+      else if (popR && popR.height <= viewBottom - pad) go(window.scrollY + popR.bottom - viewBottom);
+      else if (popR) go(window.scrollY + popR.top - pad);
+      else {
+        const r = ex.getBoundingClientRect();
+        if (r.top < 0 || r.top > window.innerHeight * 0.5) go(window.scrollY + r.top - 12);
       }
     };
     const setCur = (key) => {
@@ -190,6 +228,7 @@
       $$('.pk-here', pk).forEach((h) => { h.hidden = !(cur && h.dataset.here === cur.dataset.pk); });
       const lg = $('.pk-lgcur', pk); if (lg) lg.hidden = !cur;
     };
+    pk.addEventListener('csr-reveal', reveal);
     const open = (el, e) => {
       if (!ex || !ex.csrSelect || !el.dataset.key) return false;
       if (!ex.csrSelect(el.dataset.key)) return false;
@@ -216,8 +255,54 @@
       r.addEventListener('blur', hide);
     });
     pk.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
-    if (vp && vp.scrollWidth > vp.clientWidth) vp.scrollLeft = (vp.scrollWidth - vp.clientWidth) / 2;
-    else if (vp) { vp.removeAttribute('tabindex'); vp.removeAttribute('role'); vp.removeAttribute('aria-label'); }
+    // v1.9: početni vodoravni pomak pokazuje sve oznake ako stanu; inače lijevu (npr. R11) u cijelosti.
+    const placeVp = () => {
+      if (!vp) return;
+      const sw = vp.scrollWidth, cw = vp.clientWidth;
+      const stage = vp.closest('.pk-stage');
+      const mark = () => {
+        if (!stage) return;
+        const sl = vp.scrollLeft;
+        const xs = blds.map((b) => parseFloat(b.dataset.x) / 100 * vp.scrollWidth).filter((n) => !isNaN(n));
+        const svg = vp.querySelector('svg');
+        const vbW = (svg && svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width) || vp.scrollWidth;
+        const pinR = 22 * (vp.scrollWidth / vbW) * 1.5 + 3;
+        if (!xs.length) {
+          stage.classList.toggle('pk-more-l', sl > 2);
+          stage.classList.toggle('pk-more-r', sl < vp.scrollWidth - vp.clientWidth - 2);
+          return;
+        }
+        const minL = Math.min(...xs) - pinR, maxR = Math.max(...xs) + pinR;
+        stage.classList.toggle('pk-more-l', sl > minL + 2);
+        stage.classList.toggle('pk-more-r', sl + vp.clientWidth < maxR - 2);
+      };
+      if (sw <= cw) {
+        vp.removeAttribute('tabindex'); vp.removeAttribute('role'); vp.removeAttribute('aria-label');
+        if (stage) { stage.classList.remove('pk-more-l', 'pk-more-r'); }
+        return;
+      }
+      const svg = vp.querySelector('svg');
+      const vbW = (svg && svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width) || sw;
+      const pinR = 22 * (sw / vbW) * 1.5 + 3;
+      const xs = blds.map((b) => parseFloat(b.dataset.x) / 100 * sw).filter((n) => !isNaN(n));
+      const pad = 16;
+      if (xs.length) {
+        const minL = Math.min(...xs) - pinR, maxR = Math.max(...xs) + pinR;
+        const need = maxR - minL + pad * 2;
+        if (need <= cw) vp.scrollLeft = minL - pad - (cw - need) / 2;
+        else vp.scrollLeft = Math.max(0, minL - pad);
+      } else vp.scrollLeft = (sw - cw) / 2;
+      mark();
+      if (!vp.dataset.pkScroll) {
+        vp.dataset.pkScroll = '1';
+        vp.addEventListener('scroll', mark, { passive: true });
+      }
+    };
+    placeVp();
+    if (vp) {
+      const img = vp.querySelector('img');
+      if (img && !img.complete) img.addEventListener('load', placeVp, { once: true });
+    }
   });
 })();
 
