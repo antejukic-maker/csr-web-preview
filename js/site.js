@@ -89,7 +89,28 @@
         if (firstLv) setLevel(firstLv.dataset.level);
       });
     });
-    if (mode === 'villas') $$('.vgrid span[data-unit]', ex).forEach((s) => act(s, () => select(s.dataset.unit)));
+    // v1.12: Volosko – odabir vile i etaže mijenja prikazani tlocrt, naslov tlocrta i popis prostorija
+    const vplans = $$('.vplan', ex);
+    let vunit = ($('.vgrid span.on[data-unit]', ex) || {}).dataset?.unit || '';
+    let vlevel = ($('[data-vlevel].on', ex) || {}).dataset?.vlevel || '';
+    const showV = (scroll) => {
+      if (!vplans.length) return;
+      const pl = vplans.find((v) => v.dataset.unit === vunit && v.dataset.level === vlevel);
+      if (!pl) return;
+      vplans.forEach((v) => (v.hidden = v !== pl));
+      $$('[data-vlevel]', ex).forEach((x) => { const on = x.dataset.vlevel === vlevel; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      const lab = $('[data-vplans] > .mlab', ex); if (lab) lab.textContent = pl.dataset.label;
+      if (!scroll || !window.matchMedia('(max-width: 900px)').matches) return;
+      // na mobitelu je tlocrt ispod izbornika: pomakni ga u vidno polje ako se ne vidi
+      const r = pl.getBoundingClientRect();
+      if (r.top > window.innerHeight * 0.6 || r.bottom < 80) {
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const m = $('[data-vplans]', ex).getBoundingClientRect();
+        window.scrollTo({ top: Math.max(0, window.scrollY + m.top - 12), behavior: calm ? 'auto' : 'smooth' });
+      }
+    };
+    if (mode === 'villas') $$('.vgrid span[data-unit]', ex).forEach((s) => act(s, () => { select(s.dataset.unit); vunit = s.dataset.unit; showV(true); }));
+    if (mode === 'villas') $$('[data-vlevel]', ex).forEach((s) => act(s, () => { vlevel = s.dataset.vlevel; showV(true); }));
     ex.addEventListener('click', (e) => {
       const t = e.target.closest('.fp [data-unit]');
       if (t) { select(t.dataset.unit); if (ex.csrReveal) ex.csrReveal(); }
@@ -229,6 +250,24 @@
       const lg = $('.pk-lgcur', pk); if (lg) lg.hidden = !cur;
     };
     pk.addEventListener('csr-reveal', reveal);
+    // v1.12 (Kila): klik na zgradu na renderu ili u popisu otvara tu zgradu odmah na njezinom Tlocrtu
+    // (poveznica .../#tlocrt), na računalu i na mobitelu. Ako je to zgrada na kojoj se već nalazite,
+    // stranica se samo pomakne do Tlocrta. Prije je mobitel samo punio karticu (.pk-sheet) izvan vidnog polja.
+    const toPlan = (el, e) => {
+      if (ex) return false;
+      const href = el.getAttribute('href') || '';
+      if (!/#tlocrt$/.test(href)) return false;
+      const here = el.dataset.cur || el.classList.contains('cur');
+      const tl = document.getElementById('tlocrt');
+      if (!here || !tl) return false; // druga zgrada: preglednik otvara njezinu stranicu na #tlocrt
+      e.preventDefault();
+      mark(el.dataset.pk || null);
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: Math.max(0, window.scrollY + tl.getBoundingClientRect().top - 12), behavior: calm ? 'auto' : 'smooth' });
+      if (history.replaceState) history.replaceState(null, '', '#tlocrt');
+      return true;
+    };
+    if (!ex) $$('.pk-row', pk).forEach((r) => r.addEventListener('click', (e) => toPlan(r, e)));
     const open = (el, e) => {
       if (!ex || !ex.csrSelect || !el.dataset.key) return false;
       if (!ex.csrSelect(el.dataset.key)) return false;
@@ -246,7 +285,7 @@
       b.addEventListener('mouseleave', hide);
       b.addEventListener('focus', () => { mark(b.dataset.pk); showTip(b); });
       b.addEventListener('blur', hide);
-      b.addEventListener('click', (e) => { if (open(b, e)) { choose(b); return; } if (touch()) { e.preventDefault(); choose(b); } });
+      b.addEventListener('click', (e) => { if (open(b, e)) { choose(b); return; } if (toPlan(b, e)) return; choose(b); });
     });
     rows.forEach((r) => {
       r.addEventListener('mouseenter', () => { mark(r.dataset.pk); showTip(get(r.dataset.pk)); });
@@ -337,4 +376,21 @@
   };
   hero.addEventListener('pointermove', pick);
   hero.addEventListener('pointerleave', () => set(null));
+})();
+
+// v1.12: otvaranje stranice zgrade na #tlocrt – nakon učitavanja slika provjeri da je Tlocrt u vidnom polju
+(() => {
+  if (location.hash !== '#tlocrt') return;
+  const tl = document.getElementById('tlocrt');
+  if (!tl || !document.querySelector('[data-picker]')) return;
+  let moved = false;
+  const stop = () => { moved = true; };
+  ['wheel', 'touchstart', 'keydown'].forEach((t) => window.addEventListener(t, stop, { once: true, passive: true }));
+  const fix = () => {
+    if (moved) return;
+    const top = tl.getBoundingClientRect().top;
+    if (Math.abs(top - 12) > 24) window.scrollTo({ top: Math.max(0, window.scrollY + top - 12), behavior: 'auto' });
+  };
+  requestAnimationFrame(fix);
+  window.addEventListener('load', fix, { once: true });
 })();
