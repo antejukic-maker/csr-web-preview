@@ -44,6 +44,21 @@
       showSvg(building, l);
       const p = firstOn(building, l); if (p) select(p.dataset.unit);
     };
+    // v1.8: odabir stana izvana (klik na stan na nacrtu zgrade ili u popisu): prikaži razinu i tlocrt tog stana
+    ex.csrSelect = (key) => {
+      const pop = pops.find((p) => p.dataset.unit === key);
+      if (!pop) return false;
+      const b = pop.dataset.building || '';
+      if (mode !== 'villas') {
+        if (b !== building) {
+          const bs = $$('.lv [data-building]', ex).find((x) => x.tagName === 'SPAN' && x.dataset.building === b);
+          if (bs) bs.click();
+        }
+        if (pop.dataset.level) setLevel(pop.dataset.level);
+      }
+      select(key);
+      return true;
+    };
     $$('.lv [data-level]', ex).forEach((s) => act(s, () => setLevel(s.dataset.level)));
     $$('.lv [data-building]', ex).forEach((s) => {
       if (s.tagName !== 'SPAN') return;
@@ -148,7 +163,7 @@
     const hide = () => { tip.hidden = true; mark(null); };
     const choose = (b) => {
       mark(b.dataset.pk); showTip(b);
-      const d = b.dataset;
+      const d = b.dataset; sheet.dataset.key = d.key || '';
       $('[data-s=name]', sheet).textContent = d.name;
       const c = $('[data-s=chip]', sheet); c.className = 'chip ' + d.cls; c.textContent = d.status;
       const a = $('[data-s=open]', sheet); a.href = b.getAttribute('href');
@@ -156,12 +171,43 @@
       const th = $('[data-pkth]', sheet);
       d.thumb.split(';').forEach((kv) => { const i = kv.indexOf(':'); if (i > 0) th.style.setProperty(kv.slice(0, i), kv.slice(i + 1)); });
     };
+    // v1.8: klik na stan (nacrt ili popis) otvara njegov tlocrt u odjeljku Tlocrt ispod nacrta, bez prelaska na drugu stranicu
+    const ex = pk.id === 'odabir-stana' ? document.querySelector('[data-explorer]') : null;
+    const reveal = () => {
+      const r = ex.getBoundingClientRect();
+      if (r.top < 0 || r.top > window.innerHeight * 0.5) {
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: window.scrollY + r.top - 12, behavior: calm ? 'auto' : 'smooth' });
+      }
+    };
+    const setCur = (key) => {
+      $$('a.pk-b, .pk-row', pk).forEach((el) => {
+        const on = el.dataset.key === key;
+        el.classList.toggle('cur', on);
+        if (on) el.setAttribute('aria-current', 'location'); else el.removeAttribute('aria-current');
+      });
+      const cur = blds.find((x) => x.dataset.key === key);
+      $$('.pk-here', pk).forEach((h) => { h.hidden = !(cur && h.dataset.here === cur.dataset.pk); });
+      const lg = $('.pk-lgcur', pk); if (lg) lg.hidden = !cur;
+    };
+    const open = (el, e) => {
+      if (!ex || !ex.csrSelect || !el.dataset.key) return false;
+      if (!ex.csrSelect(el.dataset.key)) return false;
+      e.preventDefault(); setCur(el.dataset.key); reveal();
+      return true;
+    };
+    if (ex) {
+      rows.forEach((r) => r.addEventListener('click', (e) => open(r, e)));
+      $$('.pk-row:not([data-pk])', pk).forEach((r) => r.addEventListener('click', (e) => open(r, e)));
+      const btn = $('[data-s=open]', sheet);
+      if (btn) btn.addEventListener('click', (e) => { const cur = sheet.dataset.key && $(`a.pk-b[data-key="${sheet.dataset.key}"]`, pk); if (cur) open(cur, e); });
+    }
     blds.forEach((b) => {
       b.addEventListener('mouseenter', () => { mark(b.dataset.pk); showTip(b); });
       b.addEventListener('mouseleave', hide);
       b.addEventListener('focus', () => { mark(b.dataset.pk); showTip(b); });
       b.addEventListener('blur', hide);
-      b.addEventListener('click', (e) => { if (touch()) { e.preventDefault(); choose(b); } });
+      b.addEventListener('click', (e) => { if (open(b, e)) { choose(b); return; } if (touch()) { e.preventDefault(); choose(b); } });
     });
     rows.forEach((r) => {
       r.addEventListener('mouseenter', () => { mark(r.dataset.pk); showTip(get(r.dataset.pk)); });
