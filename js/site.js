@@ -191,15 +191,18 @@
   const cards = [...hero.querySelectorAll('.p')];
   if (cards.length < 2) return;
   const set = (el) => cards.forEach((c) => c.classList.toggle('on', c === el));
+  // v1.4: traka se određuje prema STVARNIM granicama (getBoundingClientRect) u trenutku događaja,
+  // ne prema fiksnim zonama početnog rasporeda (zbog toga se prije isticala kriva traka).
   const pick = (e) => {
-    const r = hero.getBoundingClientRect();
-    if (r.width <= 0) return;
-    const x = (e.clientX - r.left) / r.width;
-    const rest = (1 - 0.42) / (cards.length - 1);
-    let acc = 0, i = 0;
-    const fracs = [0.42, ...Array(cards.length - 1).fill(rest)];
-    for (; i < fracs.length; i++) { acc += fracs[i]; if (x <= acc) break; }
-    set(cards[Math.min(i, cards.length - 1)]);
+    if (e.pointerType === 'touch') return;
+    const x = e.clientX, y = e.clientY;
+    let hit = null;
+    for (const c of cards) {
+      const r = c.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) { hit = c; break; }
+    }
+    if (hit) set(hit);
   };
   hero.addEventListener('pointermove', pick);
   hero.addEventListener('pointerleave', () => set(null));
