@@ -121,3 +121,56 @@
   // obrasci su u pregledu samo prikaz: ništa se ne šalje
   $$('form[data-preview]').forEach((f) => f.addEventListener('submit', (e) => { e.preventDefault(); const b = f.querySelector('button[type=submit]'); if (b && !b.dataset.t) { b.dataset.t = b.textContent; b.textContent = '✓'; setTimeout(() => { b.textContent = b.dataset.t; delete b.dataset.t; }, 1500); } }));
 })();
+
+// Odabir zgrade na renderu naselja: isticanje, oznaka s nazivom i statusom, tipkovnica, dodir.
+(function () {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  $$('[data-picker]').forEach((pk) => {
+    const tip = $('.pk-tip', pk), vp = $('.pk-vp', pk), sheet = $('.pk-sheet', pk);
+    const blds = $$('a.pk-b', pk), rows = $$('.pk-row[data-pk]', pk);
+    const touch = () => window.matchMedia('(max-width: 900px), (hover: none)').matches;
+    const get = (slug) => blds.find((b) => b.dataset.pk === slug);
+    const mark = (slug) => {
+      blds.forEach((b) => b.classList.toggle('on', b.dataset.pk === slug));
+      rows.forEach((r) => r.classList.toggle('on', r.dataset.pk === slug));
+    };
+    const showTip = (b) => {
+      if (!b || touch()) return;
+      const d = b.dataset;
+      $('b', tip).textContent = d.name;
+      const c = $('.chip', tip); c.className = 'chip ' + d.cls; c.textContent = d.status;
+      $('.go', tip).textContent = d.cur ? pk.dataset.current : pk.dataset.cta;
+      tip.style.left = d.x + '%'; tip.style.top = d.y + '%';
+      tip.classList.toggle('l', !!d.right);
+      tip.hidden = false;
+    };
+    const hide = () => { tip.hidden = true; mark(null); };
+    const choose = (b) => {
+      mark(b.dataset.pk); showTip(b);
+      const d = b.dataset;
+      $('[data-s=name]', sheet).textContent = d.name;
+      const c = $('[data-s=chip]', sheet); c.className = 'chip ' + d.cls; c.textContent = d.status;
+      const a = $('[data-s=open]', sheet); a.href = b.getAttribute('href');
+      a.textContent = d.cur ? pk.dataset.current : pk.dataset.open.replace('{name}', d.name);
+      const th = $('[data-pkth]', sheet);
+      d.thumb.split(';').forEach((kv) => { const i = kv.indexOf(':'); if (i > 0) th.style.setProperty(kv.slice(0, i), kv.slice(i + 1)); });
+    };
+    blds.forEach((b) => {
+      b.addEventListener('mouseenter', () => { mark(b.dataset.pk); showTip(b); });
+      b.addEventListener('mouseleave', hide);
+      b.addEventListener('focus', () => { mark(b.dataset.pk); showTip(b); });
+      b.addEventListener('blur', hide);
+      b.addEventListener('click', (e) => { if (touch()) { e.preventDefault(); choose(b); } });
+    });
+    rows.forEach((r) => {
+      r.addEventListener('mouseenter', () => { mark(r.dataset.pk); showTip(get(r.dataset.pk)); });
+      r.addEventListener('mouseleave', hide);
+      r.addEventListener('focus', () => { mark(r.dataset.pk); showTip(get(r.dataset.pk)); });
+      r.addEventListener('blur', hide);
+    });
+    pk.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+    if (vp && vp.scrollWidth > vp.clientWidth) vp.scrollLeft = (vp.scrollWidth - vp.clientWidth) / 2;
+    else if (vp) { vp.removeAttribute('tabindex'); vp.removeAttribute('role'); vp.removeAttribute('aria-label'); }
+  });
+})();
