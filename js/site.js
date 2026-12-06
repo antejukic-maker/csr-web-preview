@@ -171,10 +171,33 @@
   });
 
   // kontakt: izbor interesa
-  $$('.ch').forEach((ch) => $$('span', ch).forEach((s) => act(s, () => { $$('span', ch).forEach((x) => x.classList.toggle('on', x === s)); })));
+  $$('.ch').forEach((ch) => $$('span', ch).forEach((s) => act(s, () => {
+    $$('span', ch).forEach((x) => x.classList.toggle('on', x === s));
+    const hid = ch.closest('form')?.querySelector('input[type=hidden][name=interest]'); if (hid) hid.value = s.textContent.trim();
+  })));
 
-  // obrasci su u pregledu samo prikaz: ništa se ne šalje
-  $$('form[data-preview]').forEach((f) => f.addEventListener('submit', (e) => { e.preventDefault(); const b = f.querySelector('button[type=submit]'); if (b && !b.dataset.t) { b.dataset.t = b.textContent; b.textContent = '✓'; setTimeout(() => { b.textContent = b.dataset.t; delete b.dataset.t; }, 1500); } }));
+  // obrasci: slanje se uključuje jednom postavkom (content/site.json → forms.endpoint).
+  // Bez endpointa (pregled) obrazac je samo prikaz: ništa se ne šalje.
+  $$('form.pf').forEach((f) => {
+    const pg = f.querySelector('input[name=_page]'); if (pg) pg.value = location.href;
+    const stat = f.querySelector('.fstat');
+    const say = (m, ok) => { if (!stat) return; stat.textContent = m; stat.hidden = false; stat.dataset.ok = ok ? '1' : '0'; };
+    f.addEventListener('submit', (e) => {
+      const b = f.querySelector('button[type=submit]');
+      if (f.hasAttribute('data-preview')) {
+        e.preventDefault();
+        if (b && !b.dataset.t) { b.dataset.t = b.textContent; b.textContent = '✓'; setTimeout(() => { b.textContent = b.dataset.t; delete b.dataset.t; }, 1500); }
+        return;
+      }
+      const url = f.dataset.endpoint; if (!url || !window.fetch) return;
+      e.preventDefault();
+      if (b) b.disabled = true;
+      fetch(url, { method: 'POST', body: new FormData(f), headers: { Accept: 'application/json' } })
+        .then((r) => { if (!r.ok) throw new Error(r.status); say(f.dataset.sent, true); f.reset(); })
+        .catch(() => say(f.dataset.error, false))
+        .finally(() => { if (b) b.disabled = false; });
+    });
+  });
 })();
 
 // Odabir zgrade na renderu naselja: isticanje, oznaka s nazivom i statusom, tipkovnica, dodir.
@@ -347,6 +370,12 @@
 
 (() => {
   document.querySelectorAll('.hero .p[data-href]').forEach((p) => {
+    // v1.14: klik mišem na traku vodi na data-href; poveznice unutar trake (a.cta) rade same
+    p.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.target.closest('a, button')) return;
+      const href = p.getAttribute('data-href'); if (!href) return;
+      if (e.ctrlKey || e.metaKey) window.open(href, '_blank', 'noopener'); else location.href = href;
+    });
     p.addEventListener('keydown', (e) => {
       if (e.target !== p) return;
       if (e.key === 'Enter' || e.key === ' ') {
