@@ -158,7 +158,7 @@
       box.className = 'lbx';
       box.innerHTML = '<button class="lbx-x" aria-label="×">×</button><button class="lbx-p" aria-label="←">←</button><img alt=""><button class="lbx-n" aria-label="→">→</button>';
       const img = box.querySelector('img');
-      const show = () => { img.src = links[k].getAttribute('href'); };
+      const show = () => { img.src = links[k].getAttribute('href'); img.alt = links[k].dataset.alt || links[k].getAttribute('aria-label') || ''; };
       box.addEventListener('click', (ev) => {
         if (ev.target.closest('.lbx-p')) { k = (k - 1 + links.length) % links.length; show(); return; }
         if (ev.target.closest('.lbx-n')) { k = (k + 1) % links.length; show(); return; }
