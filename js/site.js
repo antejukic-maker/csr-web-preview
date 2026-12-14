@@ -229,6 +229,7 @@
     const hide = () => { tip.hidden = true; mark(null); };
     const choose = (b) => {
       mark(b.dataset.pk); showTip(b);
+      if (!sheet) return; // v1.25: odabir zgrade više nema karticu .pk-sheet
       const d = b.dataset; sheet.dataset.key = d.key || '';
       $('[data-s=name]', sheet).textContent = d.name;
       const c = $('[data-s=chip]', sheet); c.className = 'chip ' + d.cls; c.textContent = d.status;
@@ -303,7 +304,7 @@
     if (ex) {
       rows.forEach((r) => r.addEventListener('click', (e) => open(r, e)));
       $$('.pk-row:not([data-pk])', pk).forEach((r) => r.addEventListener('click', (e) => open(r, e)));
-      const btn = $('[data-s=open]', sheet);
+      const btn = sheet && $('[data-s=open]', sheet);
       if (btn) btn.addEventListener('click', (e) => { const cur = sheet.dataset.key && $(`a.pk-b[data-key="${sheet.dataset.key}"]`, pk); if (cur) open(cur, e); });
     }
     blds.forEach((b) => {
