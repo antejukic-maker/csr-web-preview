@@ -192,7 +192,10 @@
       const url = f.dataset.endpoint; if (!url || !window.fetch) return;
       e.preventDefault();
       if (b) b.disabled = true;
-      fetch(url, { method: 'POST', body: new FormData(f), headers: { Accept: 'application/json' } })
+      const nf = f.dataset.mode === 'netlify';
+      const body = nf ? new URLSearchParams(new FormData(f)).toString() : new FormData(f);
+      const headers = nf ? { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' } : { Accept: 'application/json' };
+      fetch(url, { method: 'POST', body, headers })
         .then((r) => { if (!r.ok) throw new Error(r.status); say(f.dataset.sent, true); f.reset(); })
         .catch(() => say(f.dataset.error, false))
         .finally(() => { if (b) b.disabled = false; });
@@ -422,4 +425,17 @@
   };
   requestAnimationFrame(fix);
   window.addEventListener('load', fix, { once: true });
+})();
+
+// v1.21: karta (Google Maps) učitava se tek nakon klika – prije toga nema nikakve veze s Googleom.
+(function () {
+  document.querySelectorAll('[data-map-src]').forEach((box) => {
+    const btn = box.querySelector('[data-map-load]'); if (!btn) return;
+    btn.addEventListener('click', () => {
+      const f = document.createElement('iframe');
+      f.src = box.dataset.mapSrc; f.title = box.dataset.mapTitle || ''; f.loading = 'lazy';
+      f.referrerPolicy = 'no-referrer-when-downgrade'; f.allowFullscreen = true;
+      box.classList.remove('lm-ph'); box.innerHTML = ''; box.appendChild(f);
+    });
+  });
 })();
